@@ -15,28 +15,41 @@ uv pip install --group eval
 
 ## 実行方法
 
-### すべての代表手法を実行
+### 現在のモデルで評価
 
 ```bash
 cd reproduce_leaderboard
-sh run_all.sh
+sh run_all.sh             # ローカルの4手法のみ（API呼び出しなし）
+sh run_all.sh --with-llm  # 追加で gpt-6-luna の有料リランクを実行
 ```
 
-### 個別実行
+実行ごとに新しい `runs/run-XXXXXXXX/` を作成します。過去の `results/`、
+`results_small/`、leaderboard は上書きしません。Luna の結果は
+`vowel_consonant_reranked_gpt-6-luna.json` に保存し、過去の4oの成績とは区別します。
+この評価は `examples/basic_usage.py` の母音・子音編集距離の上位100候補を
+リランクするもので、過去の LLM 用候補セットでの成績との直接比較はできません。
+
+### 過去の評価の再現
+
+`methods/004_llm_rerank_gpt4o_mini.py` と `005_llm_rerank_gpt4o.py`、
+保存済み結果とモデル名は研究上の帰属を保持するため残しています。
+[OpenAI の告知](https://developers.openai.com/api/docs/deprecations)によると
+`gpt-4o` と `gpt-4o-mini` の API 終了日は **2027-01-14**、推奨移行先は
+`gpt-6-luna` です。終了後に通常の API で過去のモデルを再実行することはできません。
+他の旧モデルを含め、可用性を確認し、保存済みの結果を履歴として参照してください。
+
+旧スクリプトは `results/` を上書きするため、歴史的な実行が必要でモデルを利用できる場合は、
+明示的に別の一時コピーで実行してください（API 呼び出しは有料）。例:
 
 ```bash
+# リポジトリのルートから。旧4o実験を保存済み結果と切り離す。
+historical_dir=$(mktemp -d)
+git worktree add --detach "$historical_dir" fd56b19
+cd "$historical_dir"
+uv sync --frozen
 cd reproduce_leaderboard
-
-uv run methods/000_mora.py
-uv run methods/001_phoneme.py
-uv run methods/002_vowel_consonant.py
-uv run methods/003_kanasim.py
 uv run methods/004_llm_rerank_gpt4o_mini.py
-uv run methods/005_llm_rerank_gpt4o.py
-uv run methods/006_llm_rerank_gemini.py
-uv run methods/007_llm_rerank_gpt45preview.py
-uv run methods/008_llm_rerank_gpt54.py
-uv run methods/010_llm_rerank_gpt54_medium_step_by_step.py
+# gpt-4o を指定する場合: uv run methods/005_llm_rerank_gpt4o.py
 ```
 
 ### カスタム評価

@@ -64,6 +64,7 @@ def create_reranking_function(
             topk_ranked_wordlists,
             topn=topn,
             model_name=rerank_model_name,
+            reasoning_effort=rerank_reasoning_effort,
             batch_size=rerank_batch_size,
             rerank_interval=rerank_interval,
         )
@@ -78,7 +79,7 @@ def get_default_output_path(
     dataset_size: str = "default",
     rerank: bool = False,
     rerank_topn: int = 10,
-    rerank_model_name: str = "gpt-4o-mini",
+    rerank_model_name: str = "gpt-6-luna",
     rerank_reasoning_effort: str | None = None,
 ) -> str:
     suffix = f"_{rank_func}_top{topn}"
@@ -144,14 +145,14 @@ def main():
     parser.add_argument(
         "--rerank_model_name",
         type=str,
-        default="gpt-4o-mini",
+        default="gpt-6-luna",
         help="Model name for reranking",
     )
     parser.add_argument(
         "--rerank_reasoning_effort",
         type=str,
-        choices=["low", "medium", "high"],
-        help="Reasoning effort for reranking models that support it",
+        choices=["none", "low", "medium", "high"],
+        help="Reasoning effort for gpt-6-luna reranking (default: none)",
     )
     parser.add_argument(
         "--rerank_interval",

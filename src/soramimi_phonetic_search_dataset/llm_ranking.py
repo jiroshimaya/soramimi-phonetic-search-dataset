@@ -1,8 +1,9 @@
 import time
+import warnings
 from dataclasses import dataclass
 from typing import Any, Type
 
-from litellm import batch_completion, completion, cost_per_token
+from litellm import batch_completion, completion, cost_per_token, model_cost
 from pydantic import BaseModel
 from soramimi_phonetic_search_dataset.evaluate import RankingFunctionOutput
 from tqdm import tqdm
@@ -56,10 +57,10 @@ class TokenUsage:
 
 @dataclass
 class TokenCost:
-    input_cost: float = 0.0
-    output_cost: float = 0.0
-    reasoning_cost: float = 0.0
-    total_cost: float = 0.0
+    input_cost: float | None = 0.0
+    output_cost: float | None = 0.0
+    reasoning_cost: float | None = 0.0
+    total_cost: float | None = 0.0
 
 
 @dataclass
@@ -79,8 +80,20 @@ def calculate_token_cost(
     *,
     discount_factor: float = 1.0,
 ) -> TokenCost:
+    # Explicit routing also lets older LiteLLM versions price known OpenAI models.
+    pricing_model = "openai/gpt-6-luna" if _is_luna(model_name) else model_name
+    if _is_luna(model_name) and not any(
+        name in model_cost for name in ("gpt-6-luna", "openai/gpt-6-luna")
+    ):
+        warnings.warn(
+            "LiteLLM has no gpt-6-luna pricing; cost is unknown (null). "
+            "Token usage is still recorded.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return TokenCost(None, None, None, None)
     input_cost, completion_cost = cost_per_token(
-        model=model_name,
+        model=pricing_model,
         prompt_tokens=token_usage.input_tokens,
         completion_tokens=token_usage.completion_tokens,
     )
@@ -228,22 +241,54 @@ def build_rerank_messages(
     return messages
 
 
+def _is_luna(model_name: str) -> bool:
+    return model_name.removeprefix("openai/") == "gpt-6-luna"
+
+
+def _completion_kwargs(
+    model_name: str,
+    response_format: Type[BaseModel],
+    temperature: float,
+    max_tokens: int,
+    reasoning_effort: str | None,
+) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"model": model_name, "response_format": response_format}
+    if _is_luna(model_name):
+        # The locked LiteLLM predates Luna: route explicitly and pass effort
+        # through extra_body so its old model capability table cannot drop it.
+        effort = reasoning_effort or "none"
+        kwargs.update(
+            model="openai/gpt-6-luna",
+            max_completion_tokens=max_tokens
+            if effort == "none"
+            else max(max_tokens, 24000),
+            extra_body={"reasoning_effort": effort},
+        )
+        if effort == "none":
+            kwargs["temperature"] = temperature
+    else:
+        kwargs.update(temperature=temperature, max_tokens=max_tokens)
+        if reasoning_effort is not None:
+            raise ValueError(
+                "reasoning_effort in rank_by_llm is supported for gpt-6-luna"
+            )
+    return kwargs
+
+
 def get_structured_outputs(
     model_name: str,
     messages: list[list[dict[str, Any]]],
     response_format: Type[BaseModel],
     temperature: float = 0.0,
     max_tokens: int = 1000,
+    reasoning_effort: str | None = None,
 ) -> StructuredOutputsResult:
     token_usage = TokenUsage()
 
-    raw_responses = batch_completion(
-        model=model_name,
-        messages=messages,
-        response_format=response_format,
-        temperature=temperature,
-        max_tokens=max_tokens,
+    kwargs = _completion_kwargs(
+        model_name, response_format, temperature, max_tokens, reasoning_effort
     )
+    raw_responses = batch_completion(messages=messages, **kwargs)
 
     parsed_responses = []
     for message, response in zip(messages, raw_responses):
@@ -253,13 +298,7 @@ def get_structured_outputs(
                 response_format.model_validate_json(_extract_response_content(response))
             )
         except (TypeError, ValueError):
-            fallback_response = completion(
-                model=model_name,
-                messages=message,
-                response_format=response_format,
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
+            fallback_response = completion(messages=message, **kwargs)
             accumulate_token_usage(fallback_response, token_usage)
             parsed_responses.append(
                 response_format.model_validate_json(
@@ -282,7 +321,8 @@ def rank_by_llm(
     wordlist_texts: list[list[str]],
     *,
     topn: int = 10,
-    model_name: str = "gpt-4o-mini",
+    model_name: str = "gpt-6-luna",
+    reasoning_effort: str | None = None,
     batch_size: int = 10,
     temperature: float = 0.0,
     rerank_interval: int = 60,
@@ -310,6 +350,7 @@ def rank_by_llm(
             temperature=temperature,
             max_tokens=1000,
             response_format=RerankedWordlist,
+            reasoning_effort=reasoning_effort,
         )
         merge_token_usage(total_token_usage, batch_result.token_usage)
         structured_outputs.extend(batch_result.structured_outputs)

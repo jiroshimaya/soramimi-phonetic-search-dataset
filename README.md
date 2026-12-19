@@ -68,6 +68,23 @@ print(f"Recall@10 on small dataset: {results.metrics.recall}")
 
 リポジトリ内のサンプルスクリプトでも `--dataset_size small` を指定すると、同じ10件版で評価できます。
 
+### LLM リランク
+
+`rank_by_llm` と `examples/basic_usage.py --rerank` の既定モデルは
+`gpt-6-luna` です。[OpenAI の推奨移行先](https://developers.openai.com/api/docs/deprecations)に
+合わせ、2027-01-14 に終了する `gpt-4o-mini` から変更しました。
+推論なし (`none`) を明示し、Chat Completions の Structured Outputs を使います。
+`--rerank_reasoning_effort low|medium|high` を指定すると sampling パラメータを外します。
+LiteLLM の価格表に Luna がない場合は警告を出し、費用を `null` としてトークン数を保存します。
+
+```bash
+# OPENAI_API_KEY が必要。有料の API 呼び出しを行います。
+uv run examples/basic_usage.py --dataset_size small --rerank
+```
+
+過去の結果の扱いと上書きを避けた評価は [再現手順](reproduce_leaderboard/README.md) を参照してください。
+モデル品質・レイテンシ・費用の同等性は、保存済み結果と別途評価する必要があります。
+
 ### サンプルのランキング関数
 
 以下のランキング関数が実装済みです：

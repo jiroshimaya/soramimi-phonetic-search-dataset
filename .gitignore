@@ -177,3 +177,6 @@ cython_debug/
 CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
+
+# Fresh local evaluations; archived leaderboard results remain tracked.
+/reproduce_leaderboard/runs/
