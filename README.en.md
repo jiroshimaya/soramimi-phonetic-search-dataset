@@ -65,6 +65,24 @@ print(f"Recall@10 on small dataset: {results.metrics.recall}")
 
 The sample script in this repository also supports `--dataset_size small`.
 
+### LLM reranking
+
+`rank_by_llm` and `examples/basic_usage.py --rerank` now default to `gpt-6-luna`,
+[OpenAI's recommended replacement](https://developers.openai.com/api/docs/deprecations)
+for `gpt-4o-mini`, whose API shuts down on January 14, 2027.
+Requests use Chat Completions Structured Outputs with explicit reasoning effort `none`.
+`--rerank_reasoning_effort low|medium|high` omits sampling parameters.
+If LiteLLM lacks Luna pricing, a warning is emitted and costs are `null`; token usage is retained.
+
+```bash
+# Requires OPENAI_API_KEY and makes paid API requests.
+uv run examples/basic_usage.py --dataset_size small --rerank
+```
+
+See [reproduction instructions](reproduce_leaderboard/README.md) for separate new outputs
+and historical results. Quality, latency, and cost parity require separate evaluation
+against saved results.
+
 ### Sample Ranking Functions
 
 The following ranking functions are provided:
